@@ -1,10 +1,16 @@
 # Ignore builds
 *.exe
 
+# Local secrets and credentials (never commit)
+set-turso-env.bat
+secrets/
+
 # Ignore idea files
 .idea
 index.json
 analysis-state.json
+lsync.txt
+wiki.db
 
 # Ignore generated mobile exports
 export*/
