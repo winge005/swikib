@@ -29,11 +29,7 @@ func main() {
 	getConfig()
 	tursoToken := os.Getenv("SWIKI_TURSO_TOKEN")
 	if tursoToken == "" {
-		tursoToken = config.Server.AccessToken
-		log.Println("SWIKI_TURSO_TOKEN is not set: using server.accesstoken from config.yml")
-	}
-	if tursoToken == "" {
-		log.Fatal("no Turso token configured: set SWIKI_TURSO_TOKEN or server.accesstoken in config.yml")
+		log.Fatal("SWIKI_TURSO_TOKEN is not set: start via run.cmd (which calls set-turso-env.bat) or export the variable yourself")
 	}
 	persistence.SetConfig(tursoToken)
 	if err := persistence.InitDB(); err != nil {
@@ -208,18 +204,24 @@ func spaHandler(dir string) http.Handler {
 }
 
 func getConfig() {
+	config.Server.Port = "5001"
+
 	file, err := os.Open("config.yml")
 	if err != nil {
-		panic(err)
-	}
-	defer func(file *os.File) {
-		err := file.Close()
-		if err != nil {
-
+		if !os.IsNotExist(err) {
+			log.Printf("could not open config.yml, using defaults: %v", err)
 		}
-	}(file)
+		return
+	}
+	defer file.Close()
+
 	d := yaml.NewDecoder(file)
 	if err := d.Decode(&config); err != nil {
-		panic(err)
+		log.Printf("could not parse config.yml, using defaults: %v", err)
+		return
+	}
+
+	if config.Server.Port == "" {
+		config.Server.Port = "5001"
 	}
 }
