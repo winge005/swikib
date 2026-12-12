@@ -55,8 +55,8 @@ func PageAddHandler(w http.ResponseWriter, r *http.Request) {
 	page.Title = strings.TrimSpace(page.Title)
 	page.Content = strings.TrimSpace(page.Content)
 
-	if persistence.IsPageTitleUsed(page.Title) {
-		http.Error(w, "Title already used", http.StatusInternalServerError)
+	if persistence.IsPageTitleUsed(page.Title, page.Category) {
+		http.Error(w, "A page with this title already exists in this category.", http.StatusConflict)
 		return
 	}
 	id, err := persistence.AddPage(page)
@@ -324,11 +324,13 @@ func PageAlreadyUsedHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	title := r.PathValue("title")
+	category := r.URL.Query().Get("category")
 
 	used := false
 	title = strings.TrimSpace(title)
+	category = strings.TrimSpace(category)
 
-	if persistence.IsPageTitleUsed(title) {
+	if persistence.IsPageTitleUsed(title, category) {
 		used = true
 	}
 

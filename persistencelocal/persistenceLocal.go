@@ -324,6 +324,31 @@ func DeleteImage(id string) (int64, error) {
 	return affected, err
 }
 
+func SetImage(id string, data []byte) bool {
+	res, err := db.Exec("UPDATE pictures SET image=? WHERE id=?", data, id)
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+	if affected > 0 {
+		return true
+	}
+
+	_, err = db.Exec("INSERT INTO pictures (id, image, created) VALUES (?,?,?)", id, data, helpers.GetCurrentDateTime())
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+
+	return true
+}
+
 func AddImage(picture model.Picture) bool {
 	stmt, err := db.Prepare("INSERT INTO pictures (id, image, created) VALUES (?,?,?)")
 	if err != nil {

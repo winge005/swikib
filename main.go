@@ -91,6 +91,7 @@ func main() {
 	// admin
 	http.HandleFunc("POST /swiki/admin-updatefulldb", handlers.AdminHandler)
 	http.HandleFunc("POST /swiki/admin-syncfulldb", handlers.AdminHandler)
+	http.HandleFunc("POST /swiki/export", handlers.ExportHandler)
 	http.HandleFunc("POST /swiki/analyse", handlers.AnalyzeHandler)
 	http.HandleFunc("POST /swiki/analyse/pause", handlers.AnalyzePauseHandler)
 	http.HandleFunc("POST /swiki/analyse/resume", handlers.AnalyzeResumeHandler)
@@ -119,6 +120,7 @@ func main() {
 	http.HandleFunc("OPTIONS /swiki/search", handlers.PagePreflightHandler)
 	http.HandleFunc("OPTIONS /swiki/admin-updatefulldb", handlers.PagePreflightHandler)
 	http.HandleFunc("OPTIONS /swiki/admin-syncfulldb", handlers.PagePreflightHandler)
+	http.HandleFunc("OPTIONS /swiki/export", handlers.PagePreflightHandler)
 	http.HandleFunc("OPTIONS /swiki/analyse", handlers.PagePreflightHandler)
 	http.HandleFunc("OPTIONS /swiki/analyse/pause", handlers.PagePreflightHandler)
 	http.HandleFunc("OPTIONS /swiki/analyse/resume", handlers.PagePreflightHandler)

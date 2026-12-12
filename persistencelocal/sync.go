@@ -23,6 +23,12 @@ func UpdateSync() {
 	updateAbbreviations(string(lastSync))
 	updateLinks(string(lastSync))
 	setProgress(100, "Update voltooid")
+
+	data := []byte(helpers.GetCurrentDateTime())
+	if err := os.WriteFile("lsync.txt", data, 0644); err != nil {
+		log.Printf("could not update lsync.txt: %v", err)
+	}
+
 	elapsed := time.Since(start)
 	log.Printf("Sync complete total: %v", elapsed)
 }

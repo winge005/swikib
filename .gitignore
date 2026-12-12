@@ -5,3 +5,6 @@
 .idea
 index.json
 analysis-state.json
+
+# Ignore generated mobile exports
+export*/

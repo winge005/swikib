@@ -46,6 +46,8 @@ func UploadImageHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	overwrite := strings.EqualFold(r.FormValue("overwrite"), "true")
+
 	for i, _ := range files {
 		file, err := files[i].Open()
 		if err != nil {
@@ -66,6 +68,24 @@ func UploadImageHandler(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(buf, file); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
+		}
+
+		if persistence.ImageExists(name) {
+			if overwrite {
+				if persistence.UpdateImage(name, buf.Bytes()) {
+					uploaded[name] = "overwritten"
+				} else {
+					uploaded[name] = "overwrite failed"
+				}
+				continue
+			}
+
+			if bytes.Equal(persistence.GetImageFrom(name), buf.Bytes()) {
+				uploaded[name] = "exists-identical"
+			} else {
+				uploaded[name] = "exists-different"
+			}
+			continue
 		}
 
 		result := persistence.AddImage(name, buf.Bytes())

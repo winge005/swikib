@@ -393,9 +393,17 @@ func GetPageFromOffset(recordTh int) (model.Page, error) {
 	return page, nil
 }
 
-func IsPageTitleUsed(titleGiven string) bool {
+func IsPageTitleUsed(titleGiven string, categoryGiven string) bool {
 
-	rows, err := db.Query("SELECT id, category FROM pages where LOWER(title)=?;", titleGiven)
+	query := "SELECT id, category FROM pages where LOWER(title)=LOWER(?)"
+	args := []any{titleGiven}
+
+	if categoryGiven != "" {
+		query += " AND LOWER(category)=LOWER(?)"
+		args = append(args, categoryGiven)
+	}
+
+	rows, err := db.Query(query+";", args...)
 	if err != nil {
 		return false
 	}
@@ -602,7 +610,7 @@ func AddPage(page model.Page) (int, error) {
 	var id int
 	var rows *sql.Rows
 
-	rows, err := db.Query("select id from pages where title=?", page.Title)
+	rows, err := db.Query("select id from pages where LOWER(title)=LOWER(?) and LOWER(category)=LOWER(?)", page.Title, page.Category)
 	if err != nil {
 		return 0, err
 	}
@@ -731,6 +739,81 @@ func GetPagesFromDates(dates ...string) ([]model.Page, error) {
 	}
 
 	return pages, nil
+}
+
+func ImageExists(id string) bool {
+	var exists bool
+	err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM pictures WHERE id=?)", id).Scan(&exists)
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+	return exists
+}
+
+func UpdateImage(id string, data []byte) bool {
+	stmt, err := db.Prepare("UPDATE pictures SET image=?, updated=? WHERE id=?")
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+	defer stmt.Close()
+
+	res, err := stmt.Exec(data, helpers.GetCurrentDateTime(), id)
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		log.Println(err)
+		return false
+	}
+
+	return affected == 1
+}
+
+func GetImagesByIDs(ids []string) (map[string][]byte, error) {
+	images := make(map[string][]byte)
+
+	const chunkSize = 100
+	for start := 0; start < len(ids); start += chunkSize {
+		end := start + chunkSize
+		if end > len(ids) {
+			end = len(ids)
+		}
+		chunk := ids[start:end]
+
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+
+		rows, err := db.Query("SELECT id, image FROM pictures WHERE id IN ("+placeholders+")", args...)
+		if err != nil {
+			return nil, err
+		}
+
+		for rows.Next() {
+			var id string
+			var image []byte
+			if err := rows.Scan(&id, &image); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			images[id] = image
+		}
+
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+
+	return images, nil
 }
 
 func AddImage(id string, data []byte) bool {
