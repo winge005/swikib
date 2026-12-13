@@ -2,9 +2,8 @@ package images
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
-	"strings"
+	"swiki/helpers"
 	"swiki/persistence"
 	"time"
 
@@ -44,7 +43,7 @@ func CheckUneededImages() {
 		if page.Id == 1296 {
 			fmt.Println("")
 		}
-		imagesFound := ProcessImagesFromHtml(page.Content)
+		imagesFound := helpers.ImageSourcesFromHTML(page.Content)
 		if len(imagesFound) > 0 {
 			for i, _ := range imagesFound {
 				imagesUsedInPages = append(imagesUsedInPages, imagesFound[i])
@@ -100,22 +99,4 @@ func CheckUneededImages() {
 
 func contains(elems []string, v string) bool {
 	return slices.Contains(elems, v)
-}
-
-func ProcessImagesFromHtml(html string) []string {
-	var repsonse = make([]string, 0)
-	r := regexp.MustCompile(`<img[^>]*src="([^"]+)"[^>]*>`)
-
-	matches := r.FindAllString(html, -1)
-	var idx = 0
-	for _, v := range matches {
-		bPos := strings.Index(v[idx:], "src=\"") + idx
-
-		if bPos > -1 {
-			ePos := strings.Index(v[bPos+len("src=\""):], "\"") + len("src=\"")
-			repsonse = append(repsonse, v[bPos+5:ePos+5])
-		}
-	}
-
-	return repsonse
 }

@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"swiki/helpers"
 	"swiki/persistence"
@@ -292,8 +291,6 @@ const (
 	exportMaxImageHeight = 2400
 )
 
-var imageSourceRegexp = regexp.MustCompile(`<img\b[^>]*?\bsrc="([^"]+)"`)
-
 type imageExporter struct {
 	directory string
 	mapping   map[string]string
@@ -379,27 +376,15 @@ func (e *imageExporter) rewrite(content string) string {
 		return content
 	}
 
-	return imageSourceRegexp.ReplaceAllStringFunc(content, func(tag string) string {
-		match := imageSourceRegexp.FindStringSubmatch(tag)
-		if match == nil {
-			return tag
-		}
-
-		replacement, ok := e.mapping[match[1]]
-		if !ok {
-			return tag
-		}
-
-		return strings.Replace(tag, `src="`+match[1]+`"`, `src="`+replacement+`"`, 1)
-	})
+	return helpers.ReplaceImageSources(content, e.mapping)
 }
 
 func extractImageSources(content string) []string {
-	matches := imageSourceRegexp.FindAllStringSubmatch(content, -1)
-	sources := make([]string, 0, len(matches))
-	for _, match := range matches {
-		if isLocalImageSource(match[1]) {
-			sources = append(sources, match[1])
+	found := helpers.ImageSourcesFromHTML(content)
+	sources := make([]string, 0, len(found))
+	for _, src := range found {
+		if isLocalImageSource(src) {
+			sources = append(sources, src)
 		}
 	}
 	return sources

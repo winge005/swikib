@@ -11,8 +11,24 @@ type Config struct {
 	AllowedOrigins []string
 }
 
+const contentSecurityPolicy = "default-src 'self'; " +
+	"base-uri 'self'; " +
+	"form-action 'self'; " +
+	"frame-ancestors 'none'; " +
+	"object-src 'none'; " +
+	"script-src 'self'; " +
+	"style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " +
+	"font-src 'self' data: https://cdnjs.cloudflare.com; " +
+	"img-src 'self' data: blob: https: http:; " +
+	"connect-src 'self'; " +
+	"media-src 'self'; " +
+	"worker-src 'self' blob:; " +
+	"manifest-src 'self'"
+
 func New(cfg Config, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setSecurityHeaders(w, r)
+
 		origin := allowedOrigin(r, cfg.AllowedOrigins)
 		if origin != "" {
 			writeCORS(w, origin)
@@ -35,6 +51,24 @@ func New(cfg Config, next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
+	header := w.Header()
+	header.Set("Content-Security-Policy", contentSecurityPolicy)
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("X-Frame-Options", "DENY")
+	header.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	header.Set("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+	header.Set("Cross-Origin-Opener-Policy", "same-origin")
+
+	if isSecureRequest(r) {
+		header.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	}
+}
+
+func isSecureRequest(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
 }
 
 func ParseAllowedOrigins(raw string) []string {

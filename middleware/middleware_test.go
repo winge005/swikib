@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -105,6 +107,75 @@ func TestCORS(t *testing.T) {
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
+		}
+	})
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	handler := New(Config{AuthToken: "secret"}, next)
+
+	assertHeaders := func(t *testing.T, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if got := rec.Header().Get("Content-Security-Policy"); !strings.Contains(got, "default-src 'self'") {
+			t.Fatalf("Content-Security-Policy = %q", got)
+		}
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Fatalf("X-Content-Type-Options = %q", got)
+		}
+		if got := rec.Header().Get("X-Frame-Options"); got != "DENY" {
+			t.Fatalf("X-Frame-Options = %q", got)
+		}
+		if got := rec.Header().Get("Referrer-Policy"); got == "" {
+			t.Fatal("Referrer-Policy is empty")
+		}
+		if got := rec.Header().Get("Permissions-Policy"); got == "" {
+			t.Fatal("Permissions-Policy is empty")
+		}
+		if got := rec.Header().Get("Cross-Origin-Opener-Policy"); got != "same-origin" {
+			t.Fatalf("Cross-Origin-Opener-Policy = %q", got)
+		}
+	}
+
+	t.Run("successful response", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/swiki/pages/1", nil)
+		rec := httptest.NewRecorder()
+
+		handler.ServeHTTP(rec, req)
+
+		assertHeaders(t, rec)
+	})
+
+	t.Run("error response", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/swiki/pages", nil)
+		rec := httptest.NewRecorder()
+
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
+		}
+		assertHeaders(t, rec)
+	})
+
+	t.Run("hsts only over https", func(t *testing.T) {
+		plain := httptest.NewRequest(http.MethodGet, "/", nil)
+		plainRec := httptest.NewRecorder()
+		handler.ServeHTTP(plainRec, plain)
+
+		if got := plainRec.Header().Get("Strict-Transport-Security"); got != "" {
+			t.Fatalf("Strict-Transport-Security = %q, want empty over http", got)
+		}
+
+		secure := httptest.NewRequest(http.MethodGet, "/", nil)
+		secure.TLS = &tls.ConnectionState{}
+		secureRec := httptest.NewRecorder()
+		handler.ServeHTTP(secureRec, secure)
+
+		if got := secureRec.Header().Get("Strict-Transport-Security"); got == "" {
+			t.Fatal("Strict-Transport-Security missing over https")
 		}
 	})
 }

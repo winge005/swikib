@@ -164,7 +164,7 @@ func PageViewHandler(w http.ResponseWriter, r *http.Request) {
 	opts := html.RendererOptions{Flags: htmlFlags}
 	renderer := html.NewRenderer(opts)
 	page.Content = string(markdown.ToHTML(md, nil, renderer))
-	imagesFound := helpers.ProcessImagesFromHtml(page.Content)
+	imagesFound := helpers.ImageSourcesFromHTML(page.Content)
 	if len(imagesFound) > 0 {
 		replaceImageTags(imagesFound, &page.Content)
 	}

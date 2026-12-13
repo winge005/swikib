@@ -149,7 +149,7 @@ func UploadImageHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func checkValidExtension(name string) bool {
-	allowedExtensions := [9]string{"png", "apng", "jpg", "jpeg", "jfif", "jpeg", "gif", "webp", "svg"}
+	allowedExtensions := [7]string{"png", "apng", "jpg", "jpeg", "jfif", "gif", "webp"}
 	allowed := false
 
 	posPoint := strings.LastIndex(name, ".")

@@ -104,7 +104,7 @@ func AnalyzePageHandler(w http.ResponseWriter, r *http.Request) {
 	opts := html.RendererOptions{Flags: htmlFlags}
 	page.Content = string(markdown.ToHTML([]byte(page.Content), nil, html.NewRenderer(opts)))
 
-	imagesFound := helpers.ProcessImagesFromHtml(page.Content)
+	imagesFound := helpers.ImageSourcesFromHTML(page.Content)
 	if len(imagesFound) > 0 {
 		replaceImageTags(imagesFound, &page.Content)
 	}
