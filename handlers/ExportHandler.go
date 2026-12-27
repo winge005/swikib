@@ -22,8 +22,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gomarkdown/markdown"
-	mdhtml "github.com/gomarkdown/markdown/html"
 	"golang.org/x/image/draw"
 )
 
@@ -135,11 +133,15 @@ func runExport() (result ExportResult, err error) {
 
 func updateLocalDatabase() error {
 	if _, statErr := os.Stat("lsync.txt"); statErr != nil {
-		persistencelocal.Sync()
+		if err := persistencelocal.Sync(); err != nil {
+			return fmt.Errorf("lokale database synchroniseren: %w", err)
+		}
 		return nil
 	}
 
-	persistencelocal.UpdateSync()
+	if err := persistencelocal.UpdateSync(); err != nil {
+		return fmt.Errorf("lokale database bijwerken: %w", err)
+	}
 	return nil
 }
 
@@ -488,9 +490,7 @@ func writeTemplateFile(path string, tmpl *htmltemplate.Template, data any) error
 }
 
 func renderMarkdown(content string) string {
-	flags := mdhtml.CommonFlags | mdhtml.HrefTargetBlank
-	renderer := mdhtml.NewRenderer(mdhtml.RendererOptions{Flags: flags})
-	return string(markdown.ToHTML([]byte(content), nil, renderer))
+	return helpers.RenderMarkdown(content)
 }
 
 var indexTemplate = htmltemplate.Must(htmltemplate.New("index").Parse(`<!doctype html>

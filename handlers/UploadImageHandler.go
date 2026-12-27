@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"mime/multipart"
@@ -48,31 +49,27 @@ func UploadImageHandler(w http.ResponseWriter, r *http.Request) {
 
 	overwrite := strings.EqualFold(r.FormValue("overwrite"), "true")
 
-	for i, _ := range files {
-		file, err := files[i].Open()
-		if err != nil {
-			http.Error(w, "cannot open part: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		defer func(file multipart.File) {
-			_ = file.Close()
-		}(file)
-
+	for i := range files {
 		name := filepath.Base(files[i].Filename)
 		if !checkValidExtension(name) {
 			uploaded[name] = "extension not allowed"
 			continue
 		}
 
-		buf := bytes.NewBuffer(nil)
-		if _, err := io.Copy(buf, file); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		data, err := readUploadedFile(files[i])
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+
+		if !isValidImageData(data) {
+			uploaded[name] = "invalid image"
+			continue
 		}
 
 		if persistence.ImageExists(name) {
 			if overwrite {
-				if persistence.UpdateImage(name, buf.Bytes()) {
+				if persistence.UpdateImage(name, data) {
 					uploaded[name] = "overwritten"
 				} else {
 					uploaded[name] = "overwrite failed"
@@ -80,7 +77,7 @@ func UploadImageHandler(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
-			if bytes.Equal(persistence.GetImageFrom(name), buf.Bytes()) {
+			if bytes.Equal(persistence.GetImageFrom(name), data) {
 				uploaded[name] = "exists-identical"
 			} else {
 				uploaded[name] = "exists-different"
@@ -88,7 +85,7 @@ func UploadImageHandler(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		result := persistence.AddImage(name, buf.Bytes())
+		result := persistence.AddImage(name, data)
 		if !result {
 			http.Error(w, "{errorText: 'saving image has failed'}", http.StatusBadRequest)
 			return
@@ -148,21 +145,25 @@ func UploadImageHandler(w http.ResponseWriter, r *http.Request) {
 
 }
 
-func checkValidExtension(name string) bool {
-	allowedExtensions := [7]string{"png", "apng", "jpg", "jpeg", "jfif", "gif", "webp"}
-	allowed := false
-
-	posPoint := strings.LastIndex(name, ".")
-	name = name[posPoint+1:]
-	name = strings.ToLower(name)
-
-exit:
-	for i, _ := range allowedExtensions {
-		if allowedExtensions[i] == name {
-			allowed = true
-			break exit
-		}
+func readUploadedFile(header *multipart.FileHeader) ([]byte, error) {
+	file, err := header.Open()
+	if err != nil {
+		return nil, fmt.Errorf("cannot open part: %w", err)
 	}
+	defer file.Close()
 
-	return allowed
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read part: %w", err)
+	}
+	return data, nil
+}
+
+func checkValidExtension(name string) bool {
+	switch strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".") {
+	case "png", "apng", "jpg", "jpeg", "jfif", "gif", "webp":
+		return true
+	default:
+		return false
+	}
 }

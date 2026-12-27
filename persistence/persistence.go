@@ -9,6 +9,7 @@ import (
 	"swiki/helpers"
 	"swiki/model"
 	"sync"
+	"time"
 
 	_ "github.com/tursodatabase/libsql-client-go/libsql"
 )
@@ -172,17 +173,22 @@ func GetPagesFromCategoryWithContent(whereCategory string) ([]model.Page, error)
 	return pages, nil
 }
 
+func normalizeSyncDate(afterDate string) (string, error) {
+	trimmed := strings.TrimSpace(afterDate)
+	parsed, err := time.Parse("02-01-2006 15:04:05", trimmed)
+	if err != nil {
+		return "", fmt.Errorf("invalid sync date %q: %w", afterDate, err)
+	}
+	return parsed.Format("2006-01-02 15:04:05"), nil
+}
+
 func GetPagesFromDateAndAfterWithContent(afterDate string) ([]model.Page, error) {
 	var pages []model.Page
 
-	year := afterDate[6:10]
-	month := afterDate[3:5]
-	day := afterDate[0:2]
-	hour := afterDate[11:13]
-	minute := afterDate[14:16]
-	second := afterDate[17:19]
-
-	compareDate := year + "-" + month + "-" + day + " " + hour + ":" + minute + ":" + second
+	compareDate, err := normalizeSyncDate(afterDate)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := db.Query("SELECT id, title, category, content, Created, updated FROM pages WHERE substr(created, 7, 4) || '-' || substr(created, 4, 2) || '-' || substr(created, 1, 2) || ' ' || substr(created, 12) > ?;", compareDate)
 	if err != nil {
@@ -218,14 +224,10 @@ func GetPagesFromDateAndAfterWithContent(afterDate string) ([]model.Page, error)
 func GetUpdatedPagesFromDateAndAfterWithContent(afterDate string) ([]model.Page, error) {
 	var pages []model.Page
 
-	year := afterDate[6:10]
-	month := afterDate[3:5]
-	day := afterDate[0:2]
-	hour := afterDate[11:13]
-	minute := afterDate[14:16]
-	second := afterDate[17:19]
-
-	compareDate := year + "-" + month + "-" + day + " " + hour + ":" + minute + ":" + second
+	compareDate, err := normalizeSyncDate(afterDate)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := db.Query("SELECT id, title, category, content, Created, updated FROM pages WHERE substr(updated, 7, 4) || '-' || substr(updated, 4, 2) || '-' || substr(updated, 1, 2) || ' ' || substr(updated, 12) > ?;", compareDate)
 	if err != nil {
@@ -437,38 +439,24 @@ func IsPageTitleUsed(titleGiven string, categoryGiven string) bool {
 }
 
 func GetImageFrom(id string) []byte {
-	response := make([]byte, 0)
-
-	rows, err := db.Query("select image from pictures where id=?", id)
+	var image []byte
+	err := db.QueryRow("select image from pictures where id=?", id).Scan(&image)
 	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Println(err)
+		}
 		return nil
 	}
-
-	defer rows.Close()
-
-	var image []byte
-
-	for rows.Next() {
-		err := rows.Scan(&image)
-		if err != nil {
-			return nil
-		}
-		response = image
-	}
-	return response
+	return image
 }
 
 func GetImagesFromDateAfter(afterDate string) ([]model.Picture, error) {
 	var images []model.Picture
 
-	year := afterDate[6:10]
-	month := afterDate[3:5]
-	day := afterDate[0:2]
-	hour := afterDate[11:13]
-	minute := afterDate[14:16]
-	second := afterDate[17:19]
-
-	compareDate := year + "-" + month + "-" + day + " " + hour + ":" + minute + ":" + second
+	compareDate, err := normalizeSyncDate(afterDate)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := db.Query("SELECT * FROM pictures WHERE substr(created, 7, 4) || '-' || substr(created, 4, 2) || '-' || substr(created, 1, 2) || ' ' || substr(created, 12) > ?;", compareDate)
 	if err != nil {
@@ -500,14 +488,10 @@ func GetImagesFromDateAfter(afterDate string) ([]model.Picture, error) {
 func GetImagesFromDateAfterUpdated(afterDate string) ([]model.Picture, error) {
 	var images []model.Picture
 
-	year := afterDate[6:10]
-	month := afterDate[3:5]
-	day := afterDate[0:2]
-	hour := afterDate[11:13]
-	minute := afterDate[14:16]
-	second := afterDate[17:19]
-
-	compareDate := year + "-" + month + "-" + day + " " + hour + ":" + minute + ":" + second
+	compareDate, err := normalizeSyncDate(afterDate)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := db.Query("SELECT * FROM pictures WHERE substr(updated, 7, 4) || '-' || substr(updated, 4, 2) || '-' || substr(updated, 1, 2) || ' ' || substr(updated, 12) > ?;", compareDate)
 	if err != nil {
@@ -532,6 +516,30 @@ func GetImagesFromDateAfterUpdated(afterDate string) ([]model.Picture, error) {
 		img.Created = created
 		img.Updated = updated
 		images = append(images, img)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return images, nil
+}
+
+func GetAllImages() ([]model.Picture, error) {
+	rows, err := db.Query("SELECT id, image, created, updated FROM pictures ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var images []model.Picture
+	for rows.Next() {
+		var img model.Picture
+		if err := rows.Scan(&img.Id, &img.ImageBytes, &img.Created, &img.Updated); err != nil {
+			return nil, err
+		}
+		images = append(images, img)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return images, nil
 }
@@ -1138,8 +1146,6 @@ func PerformCache() {
 }
 
 func setAbbreviationInCache() {
-	var abbreviation model.Abbreviation
-
 	abbrMu.Lock()
 	defer abbrMu.Unlock()
 
@@ -1149,38 +1155,41 @@ func setAbbreviationInCache() {
 	}
 	defer rows.Close()
 
-	var id int
-	var name string
-	var description string
-
+	fresh := make(map[string][]model.Abbreviation)
 	for rows.Next() {
-		err := rows.Scan(&id, &name, &description)
-		if err != nil {
-			log.Panic("No rows found for abbreviations")
-		}
-		abbreviation.Id = id
-		abbreviation.Name = name
-		abbreviation.Description = description
-		if len(abbreviation.Name) == 0 {
+		var abbreviation model.Abbreviation
+		if err := rows.Scan(&abbreviation.Id, &abbreviation.Name, &abbreviation.Description); err != nil {
+			log.Printf("failed to scan abbreviation: %v", err)
 			continue
 		}
-		firstLetter := string(abbreviation.Name[0])
 
-		_, ok := abbreviationsInCache[firstLetter]
-		if ok {
-			abbreviationsInCache[firstLetter] = append(abbreviationsInCache[firstLetter], abbreviation)
-		} else {
-			var abbreviations []model.Abbreviation
-			abbreviations = append(abbreviations, abbreviation)
-			abbreviationsInCache[firstLetter] = abbreviations
+		key := abbreviationCacheKey(abbreviation.Name)
+		if key == "" {
+			continue
 		}
+		fresh[key] = append(fresh[key], abbreviation)
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("failed to read abbreviations: %v", err)
+		return
+	}
+
+	abbreviationsInCache = fresh
+}
+
+func abbreviationCacheKey(name string) string {
+	name = strings.ToUpper(strings.TrimSpace(name))
+	if name == "" {
+		return ""
+	}
+	return string([]rune(name)[0])
 }
 
 func GetAbbreviationsForLetter(givenLetter string) ([]model.Abbreviation, error) {
+	key := abbreviationCacheKey(givenLetter)
 	abbrMu.RLock()
 	defer abbrMu.RUnlock()
-	return abbreviationsInCache[givenLetter], nil
+	return abbreviationsInCache[key], nil
 }
 
 func GetAllAbbreviations() ([]model.Abbreviation, error) {
@@ -1210,22 +1219,29 @@ func GetAllAbbreviations() ([]model.Abbreviation, error) {
 }
 
 func AddAbbreviation(abbreviation model.Abbreviation) (int, error) {
+	name := strings.ToUpper(strings.TrimSpace(abbreviation.Name))
+	if name == "" {
+		return 0, errors.New("name is required")
+	}
+
 	var id int
 	stmt, err := db.Prepare("INSERT INTO abbreviations (name, description) VALUES (?,?) RETURNING id")
 	if err != nil {
 		return 0, err
 	}
 	defer stmt.Close()
-	err = stmt.QueryRow(strings.ToUpper(abbreviation.Name), abbreviation.Description).Scan(&id)
+	err = stmt.QueryRow(name, abbreviation.Description).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
 
+	abbreviation.Id = id
+	abbreviation.Name = name
+	key := abbreviationCacheKey(name)
+
 	abbrMu.Lock()
 	defer abbrMu.Unlock()
-	abbrss := abbreviationsInCache[strings.ToUpper(abbreviation.Name[0:1])]
-	abbrss = append(abbrss, abbreviation)
-	abbreviationsInCache[strings.ToUpper(abbreviation.Name[0:1])] = abbrss
+	abbreviationsInCache[key] = append(abbreviationsInCache[key], abbreviation)
 	return id, nil
 }
 

@@ -13,10 +13,6 @@ import (
 	"swiki/model"
 	"swiki/persistence"
 	"swiki/search"
-	"time"
-
-	"github.com/gomarkdown/markdown"
-	"github.com/gomarkdown/markdown/html"
 )
 
 func PageAddHandler(w http.ResponseWriter, r *http.Request) {
@@ -159,11 +155,7 @@ func PageViewHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
-	md := []byte(page.Content)
-	htmlFlags := html.CommonFlags | html.HrefTargetBlank
-	opts := html.RendererOptions{Flags: htmlFlags}
-	renderer := html.NewRenderer(opts)
-	page.Content = string(markdown.ToHTML(md, nil, renderer))
+	page.Content = helpers.RenderMarkdown(page.Content)
 	imagesFound := helpers.ImageSourcesFromHTML(page.Content)
 	if len(imagesFound) > 0 {
 		replaceImageTags(imagesFound, &page.Content)
@@ -212,11 +204,6 @@ func PageHandlerGetCategories(w http.ResponseWriter, r *http.Request) {
 	if (*r).Method == http.MethodOptions {
 		_, _ = w.Write([]byte("allowed"))
 		return
-	}
-
-	fmt.Printf("Request at %v\n", time.Now())
-	for k, v := range r.Header {
-		fmt.Printf("%v: %v\n", k, v)
 	}
 
 	categories, err := persistence.GetCategories()

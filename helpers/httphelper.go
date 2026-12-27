@@ -1,7 +1,6 @@
 package helpers
 
 import (
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -82,8 +81,11 @@ func GetRequestInfo(r *http.Request) model.RequestData {
 			continue
 		}
 
+		if strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Cookie") {
+			continue
+		}
+
 		kvMap[name] = kv[0]
-		fmt.Println(name + " " + kv[0])
 	}
 	requestData.Headers = kvMap
 

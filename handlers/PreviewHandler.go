@@ -5,10 +5,8 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"swiki/helpers"
 	"text/template"
-
-	"github.com/gomarkdown/markdown"
-	"github.com/gomarkdown/markdown/html"
 )
 
 func PreviewHandler(w http.ResponseWriter, r *http.Request) {
@@ -40,10 +38,7 @@ func PreviewHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Println(content.String())
 
-	htmlFlags := html.CommonFlags | html.HrefTargetBlank
-	opts := html.RendererOptions{Flags: htmlFlags}
-	renderer := html.NewRenderer(opts)
-	result := string(markdown.ToHTML([]byte(content.String()), nil, renderer))
+	result := helpers.RenderMarkdown(content.String())
 
 	tmpl, err := template.ParseFiles("templates/pagepreview.html")
 	if tmpl == nil {

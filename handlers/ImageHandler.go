@@ -22,11 +22,19 @@ func ImageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	imageData := persistence.GetImageFrom(imageKeys[0])
-	if imageData == nil {
+	if !isValidImageData(imageData) {
 		http.Error(w, "image not found", http.StatusNotFound)
 		return
 	}
 
+	contentType, ok := detectAllowedImageContentType(imageData)
+	if !ok {
+		http.Error(w, "image not found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=604800") // 7 days
 	_, err := w.Write(imageData)
 	if err != nil {

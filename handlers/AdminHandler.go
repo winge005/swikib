@@ -16,7 +16,7 @@ func AdminHandler(w http.ResponseWriter, r *http.Request) {
 	position := strings.LastIndex(strings.ToLower(r.Pattern), "/")
 	chosenAction := r.Pattern[position+1:]
 
-	var run func()
+	var run func() error
 	var message string
 
 	switch chosenAction {
@@ -51,7 +51,10 @@ func AdminHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 
-		run()
+		if err := run(); err != nil {
+			persistencelocal.FinishProgress(err)
+			return
+		}
 		persistencelocal.FinishProgress(nil)
 	}()
 }

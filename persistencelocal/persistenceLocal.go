@@ -225,25 +225,15 @@ func DeletePage(idGiven int) error {
 }
 
 func GetImageFrom(id string) []byte {
-	response := make([]byte, 0)
-
-	rows, err := db.Query("select image from pictures where id=?", id)
+	var image []byte
+	err := db.QueryRow("select image from pictures where id=?", id).Scan(&image)
 	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Println(err)
+		}
 		return nil
 	}
-
-	defer rows.Close()
-
-	var image []byte
-
-	for rows.Next() {
-		err := rows.Scan(&image)
-		if err != nil {
-			return nil
-		}
-		response = image
-	}
-	return response
+	return image
 }
 
 func UpdatePage(updatedPage model.PageLocal) error {
@@ -270,13 +260,18 @@ func UpdatePage(updatedPage model.PageLocal) error {
 func AddPage(page model.PageLocal) (int, error) {
 	var id int
 
+	created := strings.TrimSpace(page.Created)
+	if created == "" {
+		created = helpers.GetCurrentDateTime()
+	}
+
 	stmt, err := db.Prepare("INSERT INTO pages (title, category, content, created, updated, tursoid) VALUES (?,?,?,?,?,?) RETURNING id")
 	if err != nil {
 		return 0, err
 	}
 	defer stmt.Close()
 
-	err = stmt.QueryRow(page.Title, page.Category, page.Content, helpers.GetCurrentDateTime(), "", page.TursoId).Scan(&id)
+	err = stmt.QueryRow(page.Title, strings.ToLower(page.Category), page.Content, created, page.Updated, page.TursoId).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -350,14 +345,19 @@ func SetImage(id string, data []byte) bool {
 }
 
 func AddImage(picture model.Picture) bool {
-	stmt, err := db.Prepare("INSERT INTO pictures (id, image, created) VALUES (?,?,?)")
+	stmt, err := db.Prepare("INSERT INTO pictures (id, image, created, updated) VALUES (?,?,?,?)")
 	if err != nil {
 		log.Println(err)
 		return false
 	}
 	defer stmt.Close()
 
-	res, err := stmt.Exec(picture.Id, picture.ImageBytes, picture.Created)
+	created := strings.TrimSpace(picture.Created)
+	if created == "" {
+		created = helpers.GetCurrentDateTime()
+	}
+
+	res, err := stmt.Exec(picture.Id, picture.ImageBytes, created, picture.Updated)
 	if err != nil {
 		log.Println(err)
 		return false

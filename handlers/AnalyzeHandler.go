@@ -11,9 +11,6 @@ import (
 	"swiki/persistence"
 	"swiki/persistencelocal"
 	"swiki/search"
-
-	"github.com/gomarkdown/markdown"
-	"github.com/gomarkdown/markdown/html"
 )
 
 func AnalyzeHandler(w http.ResponseWriter, r *http.Request) {
@@ -100,9 +97,7 @@ func AnalyzePageHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	htmlFlags := html.CommonFlags | html.HrefTargetBlank
-	opts := html.RendererOptions{Flags: htmlFlags}
-	page.Content = string(markdown.ToHTML([]byte(page.Content), nil, html.NewRenderer(opts)))
+	page.Content = helpers.RenderMarkdown(page.Content)
 
 	imagesFound := helpers.ImageSourcesFromHTML(page.Content)
 	if len(imagesFound) > 0 {

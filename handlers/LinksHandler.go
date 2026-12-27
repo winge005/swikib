@@ -202,19 +202,23 @@ func LinkAddHandler(w http.ResponseWriter, r *http.Request) {
 
 	var link model.Link
 	err = json.Unmarshal(bd, &link)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	if len(link.Category) < 1 {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Category is not filled", http.StatusBadRequest)
 		return
 	}
 
 	if len(link.Description) < 1 {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Description is not filled", http.StatusBadRequest)
 		return
 	}
 
 	if len(link.Url) < 1 {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Url is not filled", http.StatusBadRequest)
 		return
 	}
 
@@ -255,24 +259,28 @@ func LinkUpdateHandler(w http.ResponseWriter, r *http.Request) {
 
 	var link model.Link
 	err = json.Unmarshal(bd, &link)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	if len(link.Category) < 1 {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Category is not filled", http.StatusBadRequest)
 		return
 	}
 
 	if len(link.Description) < 1 {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Description is not filled", http.StatusBadRequest)
 		return
 	}
 
 	if len(link.Url) < 1 {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Url is not filled", http.StatusBadRequest)
 		return
 	}
 
 	if link.Id < 1 || link.Id != idInt {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Id is not given", http.StatusBadRequest)
 		return
 	}
 
