@@ -33,6 +33,14 @@ type MobileDeployResult struct {
 var mobileDeployLock sync.Mutex
 
 func DeployMobileHandler(w http.ResponseWriter, r *http.Request) {
+	handleMobileDeploy(w, r, "deploy-mobile", "mobile deploy", runMobileDeploy)
+}
+
+func UpdateMobileDatabaseHandler(w http.ResponseWriter, r *http.Request) {
+	handleMobileDeploy(w, r, "update-mobile-db", "mobile database update", runMobileDatabaseUpdate)
+}
+
+func handleMobileDeploy(w http.ResponseWriter, r *http.Request, action string, label string, run func() (MobileDeployResult, error)) {
 	if r.Method == http.MethodOptions {
 		_, _ = w.Write([]byte("allowed"))
 		return
@@ -49,15 +57,15 @@ func DeployMobileHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	defer mobileDeployLock.Unlock()
 
-	if !persistencelocal.TryStartProgress("deploy-mobile") {
+	if !persistencelocal.TryStartProgress(action) {
 		http.Error(w, "Er loopt al een proces", http.StatusConflict)
 		return
 	}
 
-	result, err := runMobileDeploy()
+	result, err := run()
 	if err != nil {
 		persistencelocal.FinishProgress(err)
-		log.Printf("mobile deploy failed: %v", err)
+		log.Printf("%s failed: %v", label, err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -122,35 +130,11 @@ func runMobileDeploy() (result MobileDeployResult, err error) {
 	}
 
 	persistencelocal.SetProgress(80, "Database naar toestel kopiëren...")
-
-	if _, err := runAdb(adbPath, serial, 30*time.Second, "shell", "am", "force-stop", mobileAppPackage); err != nil {
+	if err := pushMobileDatabase(adbPath, serial, dbPath); err != nil {
 		return result, err
 	}
 
-	if _, err := runAdb(adbPath, serial, 2*time.Minute, "push", dbPath, "/data/local/tmp/swiki.db"); err != nil {
-		return result, err
-	}
-
-	appFilesDir := "/data/data/" + mobileAppPackage + "/files"
-	if _, err := runAdb(adbPath, serial, 30*time.Second, "shell", "run-as", mobileAppPackage, "mkdir", "-p", appFilesDir); err != nil {
-		return result, err
-	}
-
-	if _, err := runAdb(adbPath, serial, 30*time.Second, "shell", "run-as", mobileAppPackage, "cp", "/data/local/tmp/swiki.db", appFilesDir+"/swiki.db"); err != nil {
-		return result, err
-	}
-
-	_, _ = runAdb(adbPath, serial, 15*time.Second, "shell", "rm", "-f", "/data/local/tmp/swiki.db")
-
-	persistencelocal.SetProgress(95, "App starten...")
-
-	startOut, err := runAdb(adbPath, serial, 30*time.Second, "shell", "am", "start", "-n", mobileAppPackage+"/.MainActivity")
-	if err != nil {
-		return result, err
-	}
-	if strings.Contains(startOut, "Error:") || strings.Contains(startOut, "Exception") {
-		return result, fmt.Errorf("app starten mislukt: %s", strings.TrimSpace(startOut))
-	}
+	persistencelocal.SetProgress(95, "App gestart")
 
 	return MobileDeployResult{
 		Device:    serial,
@@ -159,6 +143,95 @@ func runMobileDeploy() (result MobileDeployResult, err error) {
 		Database:  filepath.ToSlash(dbPath),
 		Directory: exportDir,
 	}, nil
+}
+
+func runMobileDatabaseUpdate() (result MobileDeployResult, err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			err = fmt.Errorf("database-update mislukt: %v", rec)
+		}
+	}()
+
+	persistencelocal.SetProgress(5, "Laatste mobiele export zoeken...")
+	exportDir, dbPath, err := findLatestMobileExport()
+	if err != nil {
+		return result, err
+	}
+
+	adbPath, err := findAdb()
+	if err != nil {
+		return result, err
+	}
+
+	persistencelocal.SetProgress(15, "Android-toestel zoeken...")
+	serial, err := findAndroidDevice(adbPath)
+	if err != nil {
+		return result, err
+	}
+
+	persistencelocal.SetProgress(30, "Controleren of de app is geïnstalleerd...")
+	installed, err := isMobileAppInstalled(adbPath, serial)
+	if err != nil {
+		return result, err
+	}
+	if !installed {
+		return result, errors.New("Android-app is nog niet geïnstalleerd; gebruik eerst Deploy to mobile")
+	}
+
+	persistencelocal.SetProgress(50, "Database naar toestel kopiëren...")
+	if err := pushMobileDatabase(adbPath, serial, dbPath); err != nil {
+		return result, err
+	}
+
+	persistencelocal.SetProgress(95, "Database bijgewerkt en app gestart")
+
+	return MobileDeployResult{
+		Device:    serial,
+		App:       mobileAppPackage,
+		Database:  filepath.ToSlash(dbPath),
+		Directory: exportDir,
+	}, nil
+}
+
+func isMobileAppInstalled(adbPath string, serial string) (bool, error) {
+	output, err := runAdb(adbPath, serial, 15*time.Second, "shell", "pm", "path", mobileAppPackage)
+	if err != nil {
+		if strings.TrimSpace(output) == "" {
+			return false, nil
+		}
+		return false, err
+	}
+	return strings.Contains(output, "package:"), nil
+}
+
+func pushMobileDatabase(adbPath string, serial string, dbPath string) error {
+	if _, err := runAdb(adbPath, serial, 30*time.Second, "shell", "am", "force-stop", mobileAppPackage); err != nil {
+		return err
+	}
+
+	if _, err := runAdb(adbPath, serial, 2*time.Minute, "push", dbPath, "/data/local/tmp/swiki.db"); err != nil {
+		return err
+	}
+
+	appFilesDir := "/data/data/" + mobileAppPackage + "/files"
+	if _, err := runAdb(adbPath, serial, 30*time.Second, "shell", "run-as", mobileAppPackage, "mkdir", "-p", appFilesDir); err != nil {
+		return err
+	}
+
+	if _, err := runAdb(adbPath, serial, 30*time.Second, "shell", "run-as", mobileAppPackage, "cp", "/data/local/tmp/swiki.db", appFilesDir+"/swiki.db"); err != nil {
+		return err
+	}
+
+	_, _ = runAdb(adbPath, serial, 15*time.Second, "shell", "rm", "-f", "/data/local/tmp/swiki.db")
+
+	startOut, err := runAdb(adbPath, serial, 30*time.Second, "shell", "am", "start", "-n", mobileAppPackage+"/.MainActivity")
+	if err != nil {
+		return err
+	}
+	if strings.Contains(startOut, "Error:") || strings.Contains(startOut, "Exception") {
+		return fmt.Errorf("app starten mislukt: %s", strings.TrimSpace(startOut))
+	}
+	return nil
 }
 
 func findLatestMobileExport() (string, string, error) {

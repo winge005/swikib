@@ -3,6 +3,7 @@
 
 # Local secrets and credentials (never commit)
 set-turso-env.bat
+set-turso-env.sh
 secrets/
 
 # Ignore idea files
