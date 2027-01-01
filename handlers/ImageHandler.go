@@ -22,7 +22,7 @@ func ImageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	imageData := persistence.GetImageFrom(imageKeys[0])
-	if !isValidImageData(imageData) {
+	if len(imageData) == 0 || !isValidImageData(imageData) {
 		http.Error(w, "image not found", http.StatusNotFound)
 		return
 	}

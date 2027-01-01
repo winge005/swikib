@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -78,6 +80,14 @@ func LinkViewHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link, err := persistence.GetLink(idInt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "link not found", http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	responseJson, err := json.Marshal(link)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -102,13 +112,18 @@ func LinkEditeHandler(w http.ResponseWriter, r *http.Request) {
 
 	link, err := persistence.GetLink(idInt)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNoContent)
+		if errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "link not found", http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	categorien, err := persistence.GetLinkCategories()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 
 	tmpl, err := template.ParseFiles("templates/linkedit.html")

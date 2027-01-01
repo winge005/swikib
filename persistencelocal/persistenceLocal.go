@@ -233,6 +233,9 @@ func GetImageFrom(id string) []byte {
 		}
 		return nil
 	}
+	if len(image) == 0 {
+		return nil
+	}
 	return image
 }
 

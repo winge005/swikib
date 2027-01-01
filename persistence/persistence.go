@@ -29,7 +29,6 @@ var pages = "CREATE TABLE IF NOT EXISTS pages(id INTEGER PRIMARY KEY, category v
 var pictures = "CREATE TABLE IF NOT EXISTS pictures(id varchar(200), image BLOB, created varchar(19), updated varchar(19))"
 var prePages = "CREATE TABLE IF NOT EXISTS prepages(id INTEGER PRIMARY KEY, url varchar(300) UNIQUE, created varchar(19))"
 var pagesCategoryIndex = "CREATE INDEX IF NOT EXISTS idx_pages_category ON pages(category)"
-var dropPagesFTS = "DROP TABLE IF EXISTS pages_fts"
 
 func SetConfig(token string) {
 	accesskeyTurso = token
@@ -49,45 +48,36 @@ func InitDB() error {
 	return nil
 }
 
-func CreateTables() {
+func CreateTables() error {
 	if db == nil {
 		if err := InitDB(); err != nil {
-			log.Fatal(err)
+			return err
 		}
 	}
 
-	_, err := db.Exec(abbreviations)
-	if err != nil {
-		return
+	statements := []struct {
+		name string
+		stmt string
+	}{
+		{"abbreviations", abbreviations},
+		{"links", links},
+		{"pages", pages},
+		{"pages category index", pagesCategoryIndex},
+		{"pictures", pictures},
+		{"prepages", prePages},
 	}
 
-	_, err = db.Exec(links)
-	if err != nil {
-		return
+	for _, s := range statements {
+		if _, err := db.Exec(s.stmt); err != nil {
+			return fmt.Errorf("could not create %s: %w", s.name, err)
+		}
 	}
 
-	_, err = db.Exec(pages)
-	if err != nil {
-		return
+	if err := EnsurePagesFTS(); err != nil {
+		return fmt.Errorf("could not ensure pages FTS: %w", err)
 	}
 
-	_, err = db.Exec(pagesCategoryIndex)
-	if err != nil {
-		log.Println("Error creating pages category index:", err)
-	}
-
-	_, err = db.Exec(pictures)
-	if err != nil {
-		return
-	}
-
-	_, err = db.Exec(prePages)
-	if err != nil {
-		return
-	}
-
-	EnsurePagesFTS()
-
+	return nil
 }
 
 func GetCategories() ([]string, error) {
@@ -299,36 +289,10 @@ func GetPagesFromCategoryWithoutContent(whereCategory string) ([]model.Page, err
 func GetPage(idGiven int) (model.Page, error) {
 	var page model.Page
 
-	rows, err := db.Query("select id, category, title, content, created, updated from pages where id=?", idGiven)
+	err := db.QueryRow("select id, category, title, content, created, updated from pages where id=?", idGiven).
+		Scan(&page.Id, &page.Category, &page.Title, &page.Content, &page.Created, &page.Updated)
 	if err != nil {
 		return page, err
-	}
-
-	defer rows.Close()
-
-	var id int
-	var category string
-	var title string
-	var content string
-	var created string
-	var updated string
-
-	if rows == nil {
-		return page, errors.New("no result")
-	}
-
-	for rows.Next() {
-		err := rows.Scan(&id, &category, &title, &content, &created, &updated)
-		if err != nil {
-			return page, err
-		}
-		page.Id = id
-		page.Category = category
-		page.Title = title
-		page.Content = content
-		page.Created = created
-		page.Updated = updated
-		break
 	}
 
 	return page, nil
@@ -447,6 +411,9 @@ func GetImageFrom(id string) []byte {
 		}
 		return nil
 	}
+	if len(image) == 0 {
+		return nil
+	}
 	return image
 }
 
@@ -458,7 +425,7 @@ func GetImagesFromDateAfter(afterDate string) ([]model.Picture, error) {
 		return nil, err
 	}
 
-	rows, err := db.Query("SELECT * FROM pictures WHERE substr(created, 7, 4) || '-' || substr(created, 4, 2) || '-' || substr(created, 1, 2) || ' ' || substr(created, 12) > ?;", compareDate)
+	rows, err := db.Query("SELECT id, image, IFNULL(created, ''), IFNULL(updated, '') FROM pictures WHERE substr(created, 7, 4) || '-' || substr(created, 4, 2) || '-' || substr(created, 1, 2) || ' ' || substr(created, 12) > ?;", compareDate)
 	if err != nil {
 		return nil, err
 	}
@@ -493,7 +460,7 @@ func GetImagesFromDateAfterUpdated(afterDate string) ([]model.Picture, error) {
 		return nil, err
 	}
 
-	rows, err := db.Query("SELECT * FROM pictures WHERE substr(updated, 7, 4) || '-' || substr(updated, 4, 2) || '-' || substr(updated, 1, 2) || ' ' || substr(updated, 12) > ?;", compareDate)
+	rows, err := db.Query("SELECT id, image, IFNULL(created, ''), IFNULL(updated, '') FROM pictures WHERE substr(updated, 7, 4) || '-' || substr(updated, 4, 2) || '-' || substr(updated, 1, 2) || ' ' || substr(updated, 12) > ?;", compareDate)
 	if err != nil {
 		return nil, err
 	}
@@ -1020,36 +987,13 @@ func GetLinksFromCategory(whereCategory string) ([]model.Link, error) {
 
 func GetLink(idGiven int) (model.Link, error) {
 	var link model.Link
-	rows, err := db.Query("select category, url, description, created, IFNULL(updated, '') from links where id=?", idGiven)
+	err := db.QueryRow("select category, url, description, created, IFNULL(updated, '') from links where id=?", idGiven).
+		Scan(&link.Category, &link.Url, &link.Description, &link.Created, &link.Updated)
 	if err != nil {
 		return link, err
 	}
-	defer rows.Close()
 
-	var category string
-	var url string
-	var description string
-	var created string
-	var updated string
-
-	if rows == nil {
-		return link, err
-	}
-
-	if rows.Next() {
-		err := rows.Scan(&category, &url, &description, &created, &updated)
-		if err != nil {
-			return link, err
-		}
-
-		link.Id = idGiven
-		link.Category = category
-		link.Url = url
-		link.Description = description
-		link.Created = created
-		link.Updated = updated
-	}
-
+	link.Id = idGiven
 	return link, nil
 }
 

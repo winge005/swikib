@@ -1,6 +1,7 @@
 package persistence
 
 import (
+	"fmt"
 	"log"
 	"sort"
 	"strings"
@@ -38,12 +39,6 @@ var pagesFTSTriggers = []string{
 	END`,
 }
 
-var pagesFTSDropTriggers = []string{
-	`DROP TRIGGER IF EXISTS pages_ai`,
-	`DROP TRIGGER IF EXISTS pages_ad`,
-	`DROP TRIGGER IF EXISTS pages_au`,
-}
-
 type SimilarPage struct {
 	Id       int     `json:"id"`
 	Title    string  `json:"title"`
@@ -71,39 +66,64 @@ func setPagesFTSError(format string, err error) {
 	log.Printf(format, err)
 }
 
-func EnsurePagesFTS() {
+func EnsurePagesFTS() error {
 	if db == nil {
-		return
+		err := fmt.Errorf("database not initialized")
+		setPagesFTSError("Could not ensure pages_fts: %v", err)
+		return err
 	}
 
-	for _, stmt := range pagesFTSDropTriggers {
-		if _, err := db.Exec(stmt); err != nil {
-			setPagesFTSError("Could not drop FTS trigger: %v", err)
-			return
+	var tableCount, triggerCount int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='pages_fts'").Scan(&tableCount); err != nil {
+		setPagesFTSError("Could not inspect pages_fts: %v", err)
+		return err
+	}
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name IN ('pages_ai', 'pages_ad', 'pages_au')").Scan(&triggerCount); err != nil {
+		setPagesFTSError("Could not inspect pages_fts triggers: %v", err)
+		return err
+	}
+
+	if tableCount > 0 && triggerCount == len(pagesFTSTriggers) {
+		pagesFTSLastError = ""
+		return nil
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		setPagesFTSError("Could not start pages_fts setup transaction: %v", err)
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
 		}
-	}
+	}()
 
-	if _, err := db.Exec(dropPagesFTS); err != nil {
-		setPagesFTSError("Could not drop pages_fts: %v", err)
-		return
-	}
-
-	if _, err := db.Exec(pagesFTS); err != nil {
-		setPagesFTSError("Could not create pages_fts (FTS5 unavailable?): %v", err)
-		return
-	}
-
-	if _, err := db.Exec(pagesFTSRebuild); err != nil {
-		setPagesFTSError("Could not rebuild pages_fts: %v", err)
-		return
+	if tableCount == 0 {
+		if _, err := tx.Exec(pagesFTS); err != nil {
+			setPagesFTSError("Could not create pages_fts (FTS5 unavailable?): %v", err)
+			return err
+		}
 	}
 
 	for _, stmt := range pagesFTSTriggers {
-		if _, err := db.Exec(stmt); err != nil {
+		if _, err := tx.Exec(stmt); err != nil {
 			setPagesFTSError("Could not create FTS trigger: %v", err)
-			return
+			return err
 		}
 	}
+
+	if _, err := tx.Exec(pagesFTSRebuild); err != nil {
+		setPagesFTSError("Could not rebuild pages_fts: %v", err)
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		setPagesFTSError("Could not commit pages_fts setup: %v", err)
+		return err
+	}
+	committed = true
 
 	var pagesCount int
 	if err := db.QueryRow("SELECT count(*) FROM pages").Scan(&pagesCount); err == nil {
@@ -111,6 +131,7 @@ func EnsurePagesFTS() {
 	}
 
 	pagesFTSLastError = ""
+	return nil
 }
 
 func FindSimilarPages(page model.Page, limit int) ([]SimilarPage, error) {

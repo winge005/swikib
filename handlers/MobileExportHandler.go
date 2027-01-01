@@ -213,7 +213,7 @@ func writeMobileExportDatabase() (MobileExportResult, error) {
 		}
 
 		for j, page := range pages {
-			content := helpers.ReplaceImageSources(renderMarkdown(page.Content), exporter.mapping)
+			content := helpers.SanitizeHTML(helpers.ReplaceImageSources(renderMarkdown(page.Content), exporter.mapping))
 			if _, err := pageStmt.Exec(categoryID, page.Title, content, page.Created, page.Updated, j); err != nil {
 				_ = tx.Rollback()
 				return MobileExportResult{}, err

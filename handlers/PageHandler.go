@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -148,12 +150,18 @@ func PageViewHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	idGiven, err := strconv.Atoi(id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	page, err := persistence.GetPage(idGiven)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "page not found", http.StatusNotFound)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 	page.Content = helpers.RenderMarkdown(page.Content)
 	imagesFound := helpers.ImageSourcesFromHTML(page.Content)
@@ -393,12 +401,18 @@ func PageEditHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	idGiven, err := strconv.Atoi(id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	page, err := persistence.GetPage(idGiven)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "page not found", http.StatusNotFound)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 
 	response, err := json.Marshal(page)

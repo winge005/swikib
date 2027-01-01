@@ -38,7 +38,9 @@ func main() {
 	if err := persistencelocal.InitDB(); err != nil {
 		log.Fatalf("failed to initialize local db: %v", err)
 	}
-	persistence.CreateTables()
+	if err := persistence.CreateTables(); err != nil {
+		log.Fatalf("failed to create database tables: %v", err)
+	}
 	persistencelocal.CreateTables()
 	//persistencelocal.Sync()
 

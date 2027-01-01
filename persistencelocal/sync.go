@@ -579,7 +579,7 @@ func (s *syncTx) updateLink(link model.LinkLocal) error {
 func (s *syncTx) linkByURL(url string) (model.LinkLocal, bool, error) {
 	var link model.LinkLocal
 	err := s.tx.QueryRow(
-		"SELECT id, category, url, description, created, updated, tursoid FROM links WHERE url=? LIMIT 1",
+		"SELECT id, category, url, description, IFNULL(created, ''), IFNULL(updated, ''), tursoid FROM links WHERE url=? LIMIT 1",
 		url,
 	).Scan(&link.Id, &link.Category, &link.Url, &link.Description, &link.Created, &link.Updated, &link.TursoId)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -592,7 +592,7 @@ func (s *syncTx) linkByURL(url string) (model.LinkLocal, bool, error) {
 }
 
 func (s *syncTx) allLinks() ([]model.LinkLocal, error) {
-	rows, err := s.tx.Query("SELECT id, category, url, description, created, updated, tursoid FROM links ORDER BY id")
+	rows, err := s.tx.Query("SELECT id, category, url, description, IFNULL(created, ''), IFNULL(updated, ''), tursoid FROM links ORDER BY id")
 	if err != nil {
 		return nil, err
 	}

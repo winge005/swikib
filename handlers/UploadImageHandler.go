@@ -150,11 +150,14 @@ func readUploadedFile(header *multipart.FileHeader) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot open part: %w", err)
 	}
-	defer file.Close()
 
-	data, err := io.ReadAll(file)
-	if err != nil {
-		return nil, fmt.Errorf("cannot read part: %w", err)
+	data, readErr := io.ReadAll(file)
+	closeErr := file.Close()
+	if readErr != nil {
+		return nil, fmt.Errorf("cannot read part: %w", readErr)
+	}
+	if closeErr != nil {
+		return nil, fmt.Errorf("cannot close part: %w", closeErr)
 	}
 	return data, nil
 }

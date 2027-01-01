@@ -5,6 +5,7 @@ import (
 
 	"github.com/gomarkdown/markdown"
 	mdhtml "github.com/gomarkdown/markdown/html"
+	"github.com/gomarkdown/markdown/parser"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -31,6 +32,12 @@ var droppedHTMLTags = map[string]struct{}{
 func RenderMarkdown(content string) string {
 	flags := mdhtml.CommonFlags | mdhtml.HrefTargetBlank | mdhtml.Safelink | mdhtml.NoopenerLinks | mdhtml.NoreferrerLinks
 	renderer := mdhtml.NewRenderer(mdhtml.RendererOptions{Flags: flags})
+	renderer.IsSafeURLOverride = func(url []byte) bool {
+		if len(url) == 0 {
+			return false
+		}
+		return parser.IsSafeURL(url)
+	}
 	return SanitizeHTML(string(markdown.ToHTML([]byte(content), nil, renderer)))
 }
 

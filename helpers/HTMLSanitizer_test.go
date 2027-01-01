@@ -61,3 +61,11 @@ func TestRenderMarkdownSanitizesRawHTML(t *testing.T) {
 		t.Fatalf("rendered markdown lost formatting: %s", got)
 	}
 }
+
+func TestRenderMarkdownHandlesEmptyLinkDestination(t *testing.T) {
+	got := RenderMarkdown("[empty]() and [angle]<>")
+
+	if !strings.Contains(got, "empty") || !strings.Contains(got, "angle") {
+		t.Fatalf("rendered markdown lost link text: %s", got)
+	}
+}

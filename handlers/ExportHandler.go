@@ -238,7 +238,7 @@ func writeMobileExport() (ExportResult, error) {
 				IndexFile:    "index.html",
 				Created:      page.Created,
 				Updated:      page.Updated,
-				Content:      htmltemplate.HTML(exporter.rewrite(renderMarkdown(page.Content))),
+				Content:      htmltemplate.HTML(helpers.SanitizeHTML(exporter.rewrite(renderMarkdown(page.Content)))),
 			}
 			if i > 0 {
 				article.Prev = &pageLinks[i-1]
